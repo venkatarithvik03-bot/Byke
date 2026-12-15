@@ -258,8 +258,8 @@ label.f input:focus,label.f textarea:focus,select:focus{border-color:var(--acc);
 
   <div class="card" id="dfSetup" style="display:none;border:2px solid var(--yel)">
     <b>📁 Keep your data in a file on your phone</b>
-    <p class="sm mut" style="margin:4px 0 8px">Choose a folder once and BYKE keeps <b>byke-data.json</b> there, updated automatically after every change, invoices included. Used BYKE before? Choose the same folder and your data comes back.</p>
-    <div class="rowb" style="margin-top:0"><button class="btn pri" data-df="link">📁 Choose folder</button><button class="btn" data-df="later">Later</button></div>
+    <p class="sm mut" style="margin:4px 0 8px">Choose a folder once and BYKE keeps <b>byke-data.json</b> there, updated automatically after every change, invoices included. Used BYKE before? Tap <b>Link my saved file</b> and pick your old <b>byke-data.json</b> — your data comes back and BYKE keeps saving to it.</p>
+    <div class="rowb" style="margin-top:0;flex-wrap:wrap"><button class="btn pri" data-df="open">📂 Link my saved file</button><button class="btn" data-df="link">📁 Choose folder</button><button class="btn" data-df="later">Later</button></div>
   </div>
   <div class="quick"><button class="qb pri" data-add="fuel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M7 8h6"/><path d="M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>Add fuel</button><button class="qb" data-add="svc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Service</button><button class="qb" data-add="cost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11v3"/><circle cx="16" cy="13.5" r="1.2" fill="currentColor"/></svg>Other cost</button></div>
   <div id="homeEmpty"></div>
@@ -988,7 +988,7 @@ async function dfOpen(){
     const has=S.fills.length||S.services.length;
     if(has&&!confirm(`Load ${o.data.fills.length} fill-ups and ${o.data.services.length} services from ${h.name}? This replaces what is in the app now.`))return;
     await applyBk(o);let p='prompt';try{p=await h.requestPermission({mode:'readwrite'})}catch(x){}
-    DF.handle=h;DF.state=p==='granted'?'active':'paused';await kvSet('dataFile',h);
+    DF.handle=h;DF.folder='';DF.state=p==='granted'?'active':'paused';await kvSet('dataFile',h);await kvSet('dataFolder','');
     toast(`📁 Loaded ${o.data.fills.length} fill-ups and ${o.data.services.length} services`);
   }catch(e){if(e&&e.name!=='AbortError')toast('Could not open that file')}
   dfRender();
@@ -1010,10 +1010,10 @@ function dfRender(){
   if(!FS_OK){st.textContent="This browser can't save to a file in your phone storage. Use Chrome on Android, or use Save backup file below.";bt.innerHTML='';return}
   const fn=DF.handle?esc((DF.folder?DF.folder+'/':'')+DF.handle.name):'';
   const t=DF.last?new Date(DF.last).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):null;
-  if(DF.state==='none'){st.innerHTML='Not set up. Choose a folder (for example <b>Documents</b>, or make a new <b>BYKE</b> folder) and BYKE saves <b>everything to byke-data.json in that folder automatically</b> after every change, invoices included.';bt.innerHTML=b('📁 Choose folder','link',1)+(DIR_OK?'':b('📂 Open an existing data file','open'))}
-  else if(DF.state==='active'){st.innerHTML=`✅ Auto-saving to <b>${fn}</b>${t?' · last saved '+t:''}<br><span class="mut">Copy it to Google Drive now and then, in case the phone is lost.</span>`;bt.innerHTML=b('📁 Change folder','link')+b('Stop auto-saving','unlink')}
+  if(DF.state==='none'){st.innerHTML='Not set up. Choose a folder (for example <b>Documents</b>, or make a new <b>BYKE</b> folder) and BYKE saves <b>everything to byke-data.json in that folder automatically</b> after every change, invoices included.';bt.innerHTML=b('📂 Link my saved file','open',1)+b('📁 Choose folder','link')}
+  else if(DF.state==='active'){st.innerHTML=`✅ Auto-saving to <b>${fn}</b>${t?' · last saved '+t:''}<br><span class="mut">Copy it to Google Drive now and then, in case the phone is lost.</span>`;bt.innerHTML=b('📂 Link a different file','open')+b('📁 Change folder','link')+b('Stop auto-saving','unlink')}
   else{const msg=DF.state==='paused'?`⏸️ Auto-save to <b>${esc(DF.handle.name)}</b> is paused. Android needs your OK again.`:`⚠️ Could not save to <b>${esc(DF.handle.name)}</b>. It may have been moved or deleted.`;
-    st.innerHTML=msg;bt.innerHTML=b(DF.state==='paused'?'Allow auto-save':'Try again','reconnect',1)+b('Link a new file','link')+b('Stop auto-saving','unlink');
+    st.innerHTML=msg;bt.innerHTML=b(DF.state==='paused'?'Allow auto-save':'Try again','reconnect',1)+b('📂 Link my saved file','open')+b('Link a new file','link')+b('Stop auto-saving','unlink');
     bn.innerHTML=`<button class="alert on soon" data-df="reconnect" style="width:100%;text-align:left;border:0;cursor:pointer;font:inherit;font-weight:600">📁 Auto-save to ${esc(DF.handle.name)} ${DF.state==='paused'?'paused':'failed'} — tap to ${DF.state==='paused'?'allow':'retry'}</button>`}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-df]');if(!b)return;const a=b.dataset.df;
