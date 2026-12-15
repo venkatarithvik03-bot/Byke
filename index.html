@@ -245,7 +245,7 @@ label.f input:focus,label.f textarea:focus,select:focus{border-color:var(--acc);
 </head>
 <body>
 <header>
-  <div style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="" width="40" height="40" style="border-radius:50%;object-fit:cover;border:2px solid #ffc400"><div><h1>BYKE</h1><div class="bk" id="hBike">My Bike</div></div></div>
+  <div style="display:flex;align-items:center;gap:10px"><button type="button" id="lgEdit" aria-label="Change app photo" style="padding:0;border:0;background:none;cursor:pointer;line-height:0"><img id="hLogo" src="icon-192.png" alt="" width="40" height="40" style="border-radius:50%;object-fit:cover;border:2px solid #ffc400"></button><input type="file" id="lgFile" accept="image/*" hidden><div><h1>BYKE</h1><div class="bk" id="hBike">My Bike</div></div></div>
   <div style="display:flex;align-items:center;gap:8px"><button class="abtn" id="alertBtn" aria-label="Show alerts"></button><div class="bk num" id="hOdo"></div></div>
 </header>
 
@@ -340,6 +340,8 @@ label.f input:focus,label.f textarea:focus,select:focus{border-color:var(--acc);
   <div class="g2">
     <label class="f full">Bike name<input id="sBike" type="text" maxlength="40"></label>
     <div class="full rowb" style="margin-top:0"><button type="button" class="btn" onclick="document.getElementById('cvFile').click()">📷 Change cover photo</button><button type="button" class="btn" id="cvReset">Use default cover</button></div>
+    <div class="full rowb" style="margin-top:8px"><button type="button" class="btn" onclick="document.getElementById('lgFile').click()">🙂 Change app photo</button><button type="button" class="btn" id="lgReset">Use default photo</button></div>
+    <p class="full mut sm" style="margin:6px 0 0">App photo shows at the top of BYKE and on the browser tab. It stays on this phone only and goes into your backups.</p>
     <label class="f">Service every (km)<input id="sKm" type="number" inputmode="numeric"></label>
     <label class="f">or every (months)<input id="sMon" type="number" inputmode="numeric"></label>
   </div>
@@ -718,7 +720,7 @@ function svc(){
 }
 
 function more(){$('#sBike').value=S.bike||'';$('#sKm').value=S.svcKm??'';$('#sMon').value=S.svcMon??'';storeInfo()}
-async function storeInfo(){try{const all=(await fAll()).filter(f=>f.id!=='__cover');const sz=all.reduce((a,f)=>a+(f.size||0),0);$('#storeInfo').textContent=`${S.fills.length} fill-ups · ${S.services.length} services · ${S.costs.length} other costs · ${S.docs.length} papers · ${all.length} file${all.length===1?'':'s'} (${kb(sz)})`}catch(e){}}
+async function storeInfo(){try{const all=(await fAll()).filter(f=>f.id!=='__cover'&&f.id!=='__logo');const sz=all.reduce((a,f)=>a+(f.size||0),0);$('#storeInfo').textContent=`${S.fills.length} fill-ups · ${S.services.length} services · ${S.costs.length} other costs · ${S.docs.length} papers · ${all.length} file${all.length===1?'':'s'} (${kb(sz)})`}catch(e){}}
 
 function render(){C=calc();home();fuel();svc();costs();docs();if($('#v-report').classList.contains('on'))report()}
 
@@ -942,7 +944,7 @@ $('#bkShare').addEventListener('click',async()=>{try{const f=new File([await bac
   if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'BYKE backup'});else{dl(f,f.name);toast('Sharing not supported — saved to Downloads')}}catch(e){}});
 function parseBk(txt){const o=JSON.parse(txt);const d=o&&o.data;if(!d||!Array.isArray(d.fills)||!Array.isArray(d.services))throw new Error('bad');return o}
 async function applyBk(o){const d=o.data;await fClear();for(const f of o.files||[]){const blob=await (await fetch(f.data)).blob();await fPut({id:String(f.id),name:String(f.name),type:String(f.type),size:+f.size||blob.size,blob})}
-  S=Object.assign({v:1,bike:'My Bike',svcKm:3000,svcMon:3,costs:[],docs:[]},d);fixS();save();render();more();loadCover();applyLcd()}
+  S=Object.assign({v:1,bike:'My Bike',svcKm:3000,svcMon:3,costs:[],docs:[]},d);fixS();save();render();more();loadCover();loadLogo();applyLcd()}
 $('#bkFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
   let o;try{o=parseBk(await file.text())}catch(x){toast('That file is not a valid BYKE backup');return}
   if(!confirm(`Restore ${o.data.fills.length} fill-ups and ${o.data.services.length} services? This replaces what is on this phone.`))return;
@@ -1264,13 +1266,26 @@ $('#cvFile').addEventListener('change',async e=>{const file=e.target.files[0];e.
   catch(x){toast('Could not use that photo')}});
 $('#cvReset').addEventListener('click',async()=>{await fDel('__cover').catch(()=>{});await loadCover();save();toast('Cover photo reset')});
 
+/* ---------- app photo (header logo) ---------- */
+let logoUrl=null;
+async function loadLogo(){try{const f=await fGet('__logo');if(logoUrl)URL.revokeObjectURL(logoUrl);logoUrl=null;
+  const src=f&&f.blob?(logoUrl=URL.createObjectURL(f.blob)):'icon-192.png';$('#hLogo').src=src;
+  document.querySelectorAll('link[rel="icon"]').forEach(l=>l.href=src)}catch(e){}}
+$('#lgEdit').addEventListener('click',()=>$('#lgFile').click());
+$('#lgFile').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{const bm=await createImageBitmap(file);const S2=256,m=Math.min(bm.width,bm.height),c=document.createElement('canvas');c.width=c.height=S2;
+    c.getContext('2d').drawImage(bm,(bm.width-m)/2,(bm.height-m)/2,m,m,0,0,S2,S2);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+    await fPut({id:'__logo',name:'logo.jpg',type:'image/jpeg',size:blob.size,blob});await loadLogo();save();toast('App photo updated')}
+  catch(x){toast('Could not use that photo')}});
+$('#lgReset').addEventListener('click',async()=>{await fDel('__logo').catch(()=>{});await loadLogo();save();toast('App photo reset')});
+
 /* ---------- install + offline ---------- */
 let deferred=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#instBtn').hidden=false});
 $('#instBtn').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null;$('#instBtn').hidden=true});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
-render();dfInit();loadCover();
+render();dfInit();loadCover();loadLogo();
 const ro=new ResizeObserver(chart);ro.observe($('#ch'));
 }
 </script>
