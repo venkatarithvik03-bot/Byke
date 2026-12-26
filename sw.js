@@ -1,4 +1,4 @@
-const V = 'byke-v20';
+const V = 'byke-v21';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './cover.jpg', './lib/pdf.min.js', './lib/fonts/DSEG7Classic-Bold.woff2', './lib/pdf.worker.min.js'];
 
 self.addEventListener('install', e => {

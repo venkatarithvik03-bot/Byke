@@ -63,6 +63,7 @@ nav button[aria-current=true]{color:var(--red);font-weight:700}
 .key{display:flex;gap:14px;font-size:13px;color:var(--mut);margin-bottom:6px}
 .key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 
+.mt{margin-top:14px}.mt h2{margin:0}.mt h3{font-size:14px;margin:16px 0 2px;color:var(--mut)}.mt ul{list-style:none;margin:0;padding:0}.mt li{padding:12px 0;border-top:1px solid var(--line)}.mt li:first-child{border-top:0}.mt li p{margin:2px 0 0;font-size:14px}.mt .cr b{flex:1}.mt .btn{flex:none}.mt .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}.mt .good{color:var(--ok)}.mt details{border-top:1px solid var(--line);margin-top:8px}.mt summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.mt summary::after{content:"▾";margin-left:auto;color:var(--mut)}.mt details[open] summary::after{content:"▴"}.mt details li{padding:8px 0;font-size:14px}.mt .okr{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:6px 0}.mt .okr button{border:0;background:none;color:var(--mut);text-decoration:underline;min-height:44px;cursor:pointer}
 .card{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:10px}
 .cr{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .pill{font-size:13px;padding:3px 10px;border-radius:20px;background:var(--bg);white-space:nowrap;font-weight:600}
@@ -316,6 +317,7 @@ label.f input:focus,label.f textarea:focus,select:focus{border-color:var(--acc);
   </div>
   <div class="swrow" id="lcdSw" hidden></div>
   <p class="mut sm" id="finding" style="margin:10px 2px 0">Log every fill-up to see your mileage</p>
+  <div class="card mt" id="milTips" hidden></div>
   <div class="figs">
     <div class="fg"><i data-ico="pump"></i><span>This month on fuel</span><b id="fSpend">—</b></div>
     <div class="fg"><i data-ico="rupee"></i><span>All-in cost per km</span><b id="fRun">—</b><span>fuel + service + other</span></div>
@@ -383,6 +385,7 @@ label.f input:focus,label.f textarea:focus,select:focus{border-color:var(--acc);
     <p class="full mut sm" style="margin:6px 0 0">App photo shows at the top of BYKE and on the browser tab. It stays on this phone only and goes into your backups.</p>
     <label class="f">Service every (km)<input id="sKm" type="number" inputmode="numeric"></label>
     <label class="f">or every (months)<input id="sMon" type="number" inputmode="numeric"></label>
+    <label class="f full">Mileage target (km/l)<input id="sTgt" type="number" inputmode="decimal" min="10" max="120"></label>
   </div>
   <p class="mut sm">Reminder comes at whichever is first. Leave one empty to use only the other.</p>
   <h2 class="sec">Console colour</h2>
@@ -408,7 +411,7 @@ label.f input:focus,label.f textarea:focus,select:focus{border-color:var(--acc);
 
   <h2 class="sec">App</h2>
   <div class="rowb"><button class="btn" id="instBtn" hidden>Install app</button></div>
-  <p class="mut sm">Version 2.6 · works fully offline once opened.</p>
+  <p class="mut sm">Version 2.7 · works fully offline once opened.</p>
 </section>
 </main>
 
@@ -536,7 +539,7 @@ const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024)
 /* ---------- storage ---------- */
 let S={v:1,bike:'My Bike',svcKm:3000,svcMon:3,fills:[],services:[],costs:[],docs:[]};
 try{const r=localStorage.getItem(K);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
-const fixS=()=>{for(const k of ['fills','services','costs','docs'])if(!Array.isArray(S[k]))S[k]=[];if(typeof S.lcd!=='string'||!/^#[0-9a-f]{6}$/i.test(S.lcd))S.lcd='#a6ff4d'};fixS();
+const fixS=()=>{for(const k of ['fills','services','costs','docs'])if(!Array.isArray(S[k]))S[k]=[];if(typeof S.lcd!=='string'||!/^#[0-9a-f]{6}$/i.test(S.lcd))S.lcd='#a6ff4d';if(!(+S.tgtMil>0))S.tgtMil=45;if(!S.milDone||typeof S.milDone!=='object'||Array.isArray(S.milDone))S.milDone={}};fixS();
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Could not save — phone storage full?')}if(typeof dfQueue==='function')dfQueue()};
 let dbp;
 const db=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('bikelog',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('files'))d.createObjectStore('files',{keyPath:'id'});if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
@@ -691,8 +694,51 @@ function home(){
   $('#cvName').textContent=S.bike||'My Bike';$('#cvOdo').textContent=C.odoNow!=null?inr(C.odoNow)+' km':'Add your first reading';
   $('#cvMil').textContent=C.avg?C.avg.toFixed(1)+' km/l avg':'Mileage after 2 full tanks';
   $('#homeEmpty').innerHTML=S.fills.length?'':emptyHtml('fuel','Welcome to BYKE','Start with your next fill-up: enter the odometer reading and the amount. Fill to the brim and tick “full tank” — mileage shows from the second full tank. Add your last service and papers too.','','');
-  animLcd();chart();months();
+  milTips();animLcd();chart();months();
 }
+/* ---------- improve mileage: suggestions from your own tanks, services and checks ---------- */
+const isNS160=()=>/ns\s*-?160/i.test(S.bike||'');
+const MCHK=[
+ {k:'tyre',n:'Tyre pressure',days:7,re:/tyre pressure|air pressure|air check/i,
+  t:()=>(isNS160()?'Front 25 psi. Rear 28 psi alone, 32 psi with a pillion. ':'Use the pressure on the sticker near the chain. ')+'Check when the tyres are cold. Low air makes the engine work harder.'},
+ {k:'chain',n:'Clean and lube the chain',km:500,re:/chain/i,
+  t:()=>'Spray chain lube every 500 km'+(isNS160()?' and keep 20 to 25 mm of slack':' and set the slack as per the manual')+'. A dry or tight chain wastes petrol.'},
+ {k:'brake',n:'Check the brakes are not rubbing',km:3000,re:null,
+  t:()=>{const x=[...S.services].filter(v=>/\bpads?\b|brake shoe/i.test(v.work||'')).sort((a,b)=>b.date.localeCompare(a.date))[0];return (x?`Brake pads were changed on ${dS(x.date)}, and new pads can rub. `:'')+'On the centre or paddock stand, turn each wheel by hand with the engine off. It should spin freely. If it drags, or the disc is hot after a short ride, show the garage.'}},
+ {k:'filter',n:'Clean the air filter',km:3000,re:/air\s*(filter|cleaner)/i,t:()=>'A blocked filter burns extra petrol. Ask the garage to clean or replace it.'},
+ {k:'oil',n:'Engine oil',km:()=>+S.svcKm||3000,re:/engine oil|oil change|oil replace/i,t:()=>'Old oil adds friction. Use the grade in the owner’s manual.'},
+ {k:'plug',n:'Spark plugs',km:10000,re:/spark|\bplugs?\b/i,t:()=>'I have no recent record of this. Ask the garage to clean them and check the gap at your next service.'}];
+function milLast(c){let b=null;const put=(date,odo,man)=>{if(!b||date>b.date||(date===b.date&&man))b={date,odo:odo||null,man}};
+  if(c.re){S.services.forEach(x=>{if(c.re.test(x.work||''))put(x.date,x.odo)});S.costs.forEach(x=>{if(c.re.test(x.note||''))put(x.date,x.odo)})}
+  const m=S.milDone[c.k];if(m&&m.date)put(m.date,m.odo,true);return b}
+function milState(c){const l=milLast(c);if(!l)return {due:true,l:null,ago:''};
+  const d=Math.round((pd(today())-pd(l.date))/864e5),km=l.odo&&C.odoNow?Math.max(0,C.odoNow-l.odo):null,lim=typeof c.km==='function'?c.km():c.km;
+  return {l,due:c.days?d>=c.days:km!=null?km>=lim:d>=120,ago:(d<=0?'today':d===1?'yesterday':d+' days ago')+(km?`, ${inr(km)} km ago`:'')}}
+const segAvg=a=>a.length?a.reduce((x,s)=>x+s.km,0)/a.reduce((x,s)=>x+s.l,0):null;
+let mtOpen=false;
+function milTips(){
+  const el=$('#milTips');el.hidden=!C.seg.length;if(!C.seg.length)return;
+  const r3=C.seg.slice(-3),cur=segAvg(r3),T=S.tgtMil,gap=T-cur,f=C.f,price=[...f].reverse().find(x=>x.p)?.p||0;
+  const days=f.length>1?Math.max(1,(pd(f[f.length-1].date)-pd(f[0].date))/864e5):0,kmMon=days>=7?(f[f.length-1].odo-f[0].odo)/days*30:0,loss=gap>0&&price?kmMon*price*(1/cur-1/T):0;
+  const st=MCHK.map(c=>({c,s:milState(c)})),due=st.filter(x=>x.s.due),ok=st.filter(x=>!x.s.due);
+  let h=`<div class="cr"><h2>Improve mileage</h2><button type="button" class="btn sm" data-go="more">Target ${T}</button></div>
+    <p class="big" style="margin:8px 0 0">${cur.toFixed(1)} <span class="mut sm">of ${T} km/l${r3.length>1?` · last ${r3.length} tanks`:' · last tank'}</span></p>
+    <div class="bar"><i style="width:${Math.min(100,cur/T*100)}%;background:${gap>0?'var(--yel)':'var(--ok)'}"></i></div>
+    <p class="sm" style="margin:8px 0 0">${gap>0?`${gap.toFixed(1)} km/l below your target.${loss>=1?` That costs about ₹${inr(loss)} a month at your riding.`:''}`:'<b class="good">You have reached your target.</b> Keep up the checks below.'}</p>`;
+  const last=st.filter(x=>x.s.l&&x.s.l.man&&x.s.l.odo).map(x=>x.s.l.odo).sort((a,b)=>b-a);
+  for(const o of last){const so=s=>C.f.find(x=>x.id===s.id).odo,af=C.seg.filter(s=>so(s)-s.km>=o-5),be=C.seg.filter(s=>so(s)<=o+5).slice(-3);
+    if(af.length&&be.length){const a=segAvg(af),b=segAvg(be);h+=`<p class="sm" style="margin:6px 0 0">After your last check: <b class="${a>=b?'good':''}">${a.toFixed(1)} km/l</b>, before it: ${b.toFixed(1)} km/l.</p>`;break}}
+  if(C.seg.length<3){const s=C.last;h+=`<h3>First, confirm the number</h3><p class="sm" style="margin:2px 0 0">Only ${C.seg.length} full tank${C.seg.length>1?'s':''} measured so far. If the last tank was filled just half a litre more or less, ${s.mil.toFixed(1)} could really be ${(s.km/(s.l+.5)).toFixed(0)} to ${(s.km/Math.max(.5,s.l-.5)).toFixed(0)} km/l. Fill ${3-C.seg.length} more tank${C.seg.length<2?'s':''} at the same bunk, up to the same level, with the bike upright.</p>`}
+  h+=due.length?`<h3>Do these now</h3><ul>${due.map(({c,s})=>`<li><div class="cr"><b>${c.n}</b><button type="button" class="btn sm" data-mdone="${c.k}">Done</button></div><p>${esc(c.t())}</p>${s.l?`<p class="mut sm">Last done ${s.ago}</p>`:''}</li>`).join('')}</ul>`:'<h3>All checks are up to date</h3>';
+  if(ok.length)h+=`<h3>Already done</h3>${ok.map(({c,s})=>`<div class="okr"><span><span class="good">✓</span> ${c.n} <span class="mut">· ${s.ago}</span></span>${s.l.man?`<button type="button" data-mundo="${c.k}">Undo</button>`:''}</div>`).join('')}`;
+  h+=`<details id="mtD" ${mtOpen?'open':''}><summary>Riding habits that save petrol</summary><ul>
+    <li>Ride at a steady 40 to 55 km/h where it is safe.</li><li>Open the throttle slowly after signals, and shift up early without letting the engine struggle.</li><li>Switch off the engine at long signals.</li><li>Do not rest your foot on the brake or ride with the clutch half pressed.</li><li>Remove weight you do not need.</li></ul></details>`;
+  if(gap>0&&!due.length&&C.seg.length>=3)h+='<p class="sm" style="margin:8px 0 0">All checks are done and mileage is still low. Ask the garage to check for clutch slip, valve clearance and fuel injection or carburettor problems.</p>';
+  if(isNS160())h+='<p class="mut sm" style="margin:8px 0 0">Pulsar NS160 owners usually report 42 to 44 km/l, less in heavy city traffic.</p>';
+  el.innerHTML=h;$('#mtD').addEventListener('toggle',e=>mtOpen=e.target.open);
+}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-mdone]'),u=e.target.closest('[data-mundo]');if(!a&&!u)return;
+  if(a){S.milDone[a.dataset.mdone]={date:today(),odo:C.odoNow};toast('Marked as done')}else{delete S.milDone[u.dataset.mundo];toast('Undone')}save();milTips()});
 let mode='mil';
 function chart(){
   const s=$('#ch'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
@@ -758,7 +804,7 @@ function svc(){
     <div class="cr" style="justify-content:flex-end;margin-top:4px"><span class="acts"><button data-se="${esc(x.id)}">Edit</button><button data-sd="${esc(x.id)}">Delete</button></span></div></div>`).join('');
 }
 
-function more(){$('#sBike').value=S.bike||'';$('#sKm').value=S.svcKm??'';$('#sMon').value=S.svcMon??'';storeInfo()}
+function more(){$('#sBike').value=S.bike||'';$('#sKm').value=S.svcKm??'';$('#sMon').value=S.svcMon??'';$('#sTgt').value=S.tgtMil??'';storeInfo()}
 async function storeInfo(){try{const all=(await fAll()).filter(f=>f.id!=='__cover'&&f.id!=='__logo');const sz=all.reduce((a,f)=>a+(f.size||0),0);$('#storeInfo').textContent=`${S.fills.length} fill-ups · ${S.services.length} services · ${S.costs.length} other costs · ${S.docs.length} papers · ${all.length} file${all.length===1?'':'s'} (${kb(sz)})`}catch(e){}}
 
 function render(){C=calc();home();fuel();svc();costs();docs();if($('#v-report').classList.contains('on'))report()}
@@ -968,6 +1014,7 @@ $('#vShare').addEventListener('click',()=>{if(!vRec)return;navigator.share({file
 
 /* ---------- settings ---------- */
 $('#sBike').addEventListener('input',e=>{S.bike=e.target.value;save();$('#hBike').textContent=S.bike||'My Bike';$('#cvName').textContent=S.bike||'My Bike'});
+$('#sTgt').addEventListener('change',e=>{const v=+e.target.value;if(v>=10&&v<=120){S.tgtMil=v;save();render();toast('Mileage target saved')}else{e.target.value=S.tgtMil;toast('Enter a target between 10 and 120')}});
 $('#sKm').addEventListener('input',e=>{S.svcKm=e.target.value===''?null:+e.target.value;save();render()});
 $('#sMon').addEventListener('input',e=>{S.svcMon=e.target.value===''?null:+e.target.value;save();render()});
 $$('.seg button').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.m;$$('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#chTitle').textContent=mode==='mil'?'Mileage per full tank':'Petrol price per litre';chart()}));
